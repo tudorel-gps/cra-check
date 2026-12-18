@@ -7,7 +7,8 @@ import type { SeverityLevel } from "./scan/cvss";
 const USAGE = `cra-check ${TOOL_VERSION} - check dependencies for CRA readiness
 
 Usage:
-  npx cra-check [path] [options]
+  npx @tefitzco/cra-check [path] [options]
+  cra-check [path] [options]   (when installed globally)
 
   path                 Directory or dependency file to scan (default: .)
 
