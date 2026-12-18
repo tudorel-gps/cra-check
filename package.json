@@ -1,5 +1,5 @@
 {
-  "name": "@cra-ready/cra-check",
+  "name": "@tefitzco/cra-check",
   "version": "0.1.0",
   "description": "Free open-source CLI for the EU Cyber Resilience Act: CycloneDX SBOM, OSV vulnerability check and license report for your dependencies, plus a CRA checklist.",
   "license": "MIT",
@@ -12,6 +12,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "files": ["dist", "README.md", "LICENSE"],
+  "publishConfig": { "access": "public" },
   "engines": { "node": ">=20" },
   "scripts": {
     "build": "tsc -p tsconfig.json",

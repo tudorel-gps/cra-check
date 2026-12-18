@@ -14,17 +14,17 @@ Runs locally. Nothing is uploaded: only package names and versions go to OSV.dev
 ## Quick start
 
 ```bash
-npx @cra-ready/cra-check .
+npx @tefitzco/cra-check .
 ```
 
 or globally:
 
 ```bash
-npm install -g @cra-ready/cra-check
+npm install -g @tefitzco/cra-check
 cra-check ./my-project
 ```
 
-> The unscoped npm name `cra-check` is already taken by an unrelated package, hence the `@cra-ready` scope. The command stays `cra-check`.
+> The unscoped npm name `cra-check` is already taken by an unrelated package, hence the `@tefitzco` scope. The command stays `cra-check`.
 
 Example output:
 
