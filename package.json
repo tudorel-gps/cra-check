@@ -1,0 +1,30 @@
+{
+  "name": "@cra-ready/cra-check",
+  "version": "0.1.0",
+  "description": "Free open-source CLI for the EU Cyber Resilience Act: CycloneDX SBOM, OSV vulnerability check and license report for your dependencies, plus a CRA checklist.",
+  "license": "MIT",
+  "author": "CRA Ready",
+  "homepage": "https://cra.tefitzco.com",
+  "repository": { "type": "git", "url": "git+https://github.com/tudorel-gps/cra-check.git" },
+  "bugs": { "url": "https://github.com/tudorel-gps/cra-check/issues" },
+  "keywords": ["sbom", "cyclonedx", "cra", "cyber-resilience-act", "osv", "vulnerability", "dependencies", "security", "cli", "open-source"],
+  "bin": { "cra-check": "./dist/bin.js" },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist", "README.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run build",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1",
+    "smol-toml": "^1.9.1",
+    "yaml": "^2.9.1"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "vitest": "^5.1.2"
+  }
+}
