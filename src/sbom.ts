@@ -3,7 +3,8 @@ import type { Component } from "./parsers/types";
 import { isSpdxExpression, toSpdxId } from "./licenses";
 
 export const TOOL_NAME = "cra-check";
-export const TOOL_VERSION = "0.1.0";
+/** Keep in sync with package.json (shown in --version and in the SBOM tool metadata). */
+export const TOOL_VERSION = "0.1.1";
 export const SPEC_VERSION = "1.5";
 
 export interface SbomInput {
