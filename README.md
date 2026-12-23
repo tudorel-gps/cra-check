@@ -1,5 +1,7 @@
 # cra-check
 
+Part of the [Tefitzco tools](https://github.com/tudorel-gps/tefitzco-hub). Web version: [CRA Ready](https://cra.tefitzco.com).
+
 Free, open-source CLI to check your dependencies for the EU **Cyber Resilience Act** (Regulation (EU) 2024/2847):
 
 - generates a **CycloneDX 1.5 SBOM** from your lock files,
