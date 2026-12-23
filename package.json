@@ -1,6 +1,6 @@
 {
   "name": "@tefitzco/cra-check",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Free open-source CLI for the EU Cyber Resilience Act: CycloneDX SBOM, OSV vulnerability check and license report for your dependencies, plus a CRA checklist.",
   "license": "MIT",
   "author": "CRA Ready",

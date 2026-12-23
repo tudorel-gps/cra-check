@@ -5,9 +5,7 @@ import path from "node:path";
 import { main, renderText, type CliIO } from "../src/cli";
 import { runCheck } from "../src/check";
 
-// Fixtures live in the monorepo root; point CRA_FIXTURES elsewhere if you run this standalone.
-const fixtures = process.env.CRA_FIXTURES || path.join(__dirname, "../../../fixtures");
-const hasFixtures = fs.existsSync(fixtures);
+const fixtures = path.join(__dirname, "fixtures");
 
 function io(cwd?: string, fetchImpl?: typeof fetch): CliIO & { outText: () => string; errText: () => string } {
   let out = "";
@@ -66,7 +64,7 @@ describe("cra-check CLI", () => {
   });
 });
 
-describe.skipIf(!hasFixtures)("cra-check CLI with fixtures", () => {
+describe("cra-check CLI with fixtures", () => {
   test("scans a fixture offline and writes a CycloneDX SBOM", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cra-check-"));
     const o = io(dir);

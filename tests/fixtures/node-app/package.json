@@ -1,0 +1,14 @@
+{
+  "name": "demo-iot-dashboard",
+  "version": "1.4.0",
+  "license": "MIT",
+  "author": "Acme Devices Ltd <security@acme.example>",
+  "dependencies": {
+    "express": "4.17.1",
+    "lodash": "^4.17.20",
+    "minimist": "1.2.5"
+  },
+  "devDependencies": {
+    "jest-mock": "^29.0.0"
+  }
+}

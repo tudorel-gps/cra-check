@@ -95,7 +95,8 @@ See [`cra-check-action`](https://github.com/tudorel-gps/cra-check-action) for al
 ```bash
 npm install
 npm run build      # tsc -> dist
-npm test           # vitest (run from the monorepo root)
+npm test           # vitest
+CRA_LIVE=1 npm test   # also scan real projects with the real OSV.dev (network)
 ```
 
 ## License

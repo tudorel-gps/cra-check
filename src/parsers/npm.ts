@@ -7,6 +7,12 @@ type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === "object" && !Array.isArray(v) ? (v as Json) : {});
 const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
 
+/** Resolve an npm alias ("my-eslint": "npm:eslint@^9.0.0") to the package that is really installed. */
+function resolveAlias(name: string, range: string): { name: string; range: string } {
+  const m = /^npm:((?:@[^/@]+\/)?[^/@]+)@(.+)$/.exec(range) ?? /^npm:(@[^/@]+\/[^/@]+|[a-z][^/@]*)$/i.exec(range);
+  return m ? { name: m[1], range: m[2] ?? "" } : { name, range };
+}
+
 // ------------------------------------------------------------------ package.json
 export function parsePackageJson(file: string, content: string): ParseResult {
   const pkg = obj(safeJson(file, content));
@@ -14,8 +20,8 @@ export function parsePackageJson(file: string, content: string): ParseResult {
   const components: Component[] = [];
   const direct: string[] = [];
   const add = (deps: unknown, scope: "required" | "optional") => {
-    for (const [name, rangeRaw] of Object.entries(obj(deps))) {
-      const range = str(rangeRaw) ?? "";
+    for (const [alias, rangeRaw] of Object.entries(obj(deps))) {
+      const { name, range } = resolveAlias(alias, str(rangeRaw) ?? "");
       if (/^(file:|link:|workspace:|git|https?:|github:)/.test(range)) {
         warnings.push(`${name}: non-registry dependency "${range}" skipped`);
         continue;
@@ -48,17 +54,18 @@ export function parsePackageJson(file: string, content: string): ParseResult {
   };
 }
 
-/** Names of the direct deps declared in a package.json (used to mark lock entries). */
-export function directNamesFromPackageJson(content: string): Set<string> {
+/** Direct deps declared in a package.json (used to mark lock entries): the spec as written and the real package name. */
+export function directDepsFromPackageJson(content: string): { alias: string; range: string; name: string }[] {
   try {
     const pkg = obj(JSON.parse(content));
-    return new Set([
-      ...Object.keys(obj(pkg.dependencies)),
-      ...Object.keys(obj(pkg.devDependencies)),
-      ...Object.keys(obj(pkg.optionalDependencies)),
-    ]);
+    return [pkg.dependencies, pkg.devDependencies, pkg.optionalDependencies].flatMap((deps) =>
+      Object.entries(obj(deps)).map(([alias, raw]) => {
+        const range = str(raw) ?? "";
+        return { alias, range, name: resolveAlias(alias, range).name };
+      }),
+    );
   } catch {
-    return new Set();
+    return [];
   }
 }
 
@@ -147,9 +154,10 @@ function parseLockV1(file: string, lock: Json, warnings: string[]): ParseResult 
     const raws: [Component, Json][] = [];
     for (const [name, raw] of Object.entries(deps)) {
       const d = obj(raw);
-      const version = str(d.version);
-      if (!version || /^(file:|link:|git)/.test(version)) continue;
-      const c = makeComponent("npm", name, version, {
+      const rawVersion = str(d.version);
+      if (!rawVersion || /^(file:|link:|git)/.test(rawVersion)) continue;
+      const real = resolveAlias(name, rawVersion);
+      const c = makeComponent("npm", real.name, real.range, {
         hashes: sriToHashes(str(d.integrity)),
         scope: d.dev ? "optional" : "required",
       });
@@ -170,9 +178,9 @@ function parseLockV1(file: string, lock: Json, warnings: string[]): ParseResult 
     }
     return scope;
   };
-  walk(obj(lock.dependencies), []);
+  const top = walk(obj(lock.dependencies), []);
   warnings.push("package-lock v1: direct dependencies are taken from package.json if provided.");
-  return { ecosystem: "npm", file, components: all, direct, root: { name: str(lock.name), version: str(lock.version) }, warnings };
+  return { ecosystem: "npm", file, components: all, direct, root: { name: str(lock.name), version: str(lock.version) }, warnings, findDirect: (alias) => top.get(alias)?.purl };
 }
 
 // ------------------------------------------------------------------ yarn.lock
@@ -213,9 +221,14 @@ export function parseYarnLock(file: string, content: string): ParseResult {
       }
       i++;
     }
-    const { name } = splitSpec(specs[0]);
+    const spec = splitSpec(specs[0]);
     const version = fields.version;
     if (!version) continue;
+    if (/^link:|^file:(?!.*\.(tgz|tar\.gz))/.test(spec.range)) {
+      warnings.push(`${spec.name}: local folder "${spec.range}" skipped`);
+      continue;
+    }
+    const { name } = resolveAlias(spec.name, spec.range);
     const c = makeComponent("npm", name, version, { hashes: sriToHashes(fields.integrity) });
     for (const s of specs) bySpec.set(s, c);
     pendingDeps.push([c, deps]);
@@ -233,7 +246,7 @@ export function parseYarnLock(file: string, content: string): ParseResult {
     target.dependsOn = [...edges];
   }
   if (unique.size === 0) warnings.push("No packages found in yarn.lock.");
-  return { ecosystem: "npm", file, components: [...unique.values()], warnings };
+  return { ecosystem: "npm", file, components: [...unique.values()], warnings, findDirect: (alias, range) => bySpec.get(`${alias}@${range}`)?.purl };
 }
 
 function parseYarnBerry(file: string, content: string): ParseResult {
@@ -253,19 +266,19 @@ function parseYarnBerry(file: string, content: string): ParseResult {
     for (const spec of key.split(/,\s*/)) bySpec.set(spec.trim(), c);
     entries.push([c, e]);
   }
+  const find = (name: string, range: string) => bySpec.get(`${name}@${range}`) ?? bySpec.get(`${name}@npm:${range.replace(/^npm:/, "")}`);
   const unique = new Map<string, Component>();
   for (const [c, e] of entries) {
     if (!unique.has(c.purl)) unique.set(c.purl, c);
     const target = unique.get(c.purl)!;
     const edges = new Set(target.dependsOn);
     for (const [dn, dr] of Object.entries({ ...obj(e.dependencies), ...obj(e.optionalDependencies) })) {
-      const range = String(dr);
-      const hit = bySpec.get(`${dn}@${range}`) ?? bySpec.get(`${dn}@npm:${range.replace(/^npm:/, "")}`);
+      const hit = find(dn, String(dr));
       if (hit) edges.add(hit.purl);
     }
     target.dependsOn = [...edges];
   }
-  return { ecosystem: "npm", file, components: [...unique.values()], warnings };
+  return { ecosystem: "npm", file, components: [...unique.values()], warnings, findDirect: (alias, range) => find(alias, range)?.purl };
 }
 
 // ------------------------------------------------------------------ pnpm-lock.yaml
@@ -287,7 +300,12 @@ function parsePnpmKey(key: string, lockVersion: number): { name: string; version
 }
 
 export function parsePnpmLock(file: string, content: string): ParseResult {
-  const doc = obj(YAML.parse(content));
+  // Recent pnpm versions put the lock of pnpm itself in a first YAML document; the project's lock is the last one.
+  const docs = YAML.parseAllDocuments(content);
+  const last = docs.length ? docs[docs.length - 1] : undefined;
+  const error = [...docs].flatMap((d) => d.errors)[0];
+  if (error) throw new Error(`${file}: invalid YAML (${error.message})`);
+  const doc = obj(last?.toJS());
   const warnings: string[] = [];
   const lockVersion = parseFloat(String(doc.lockfileVersion ?? "9"));
   const packages = obj(doc.packages);
