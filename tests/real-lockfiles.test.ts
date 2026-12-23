@@ -102,6 +102,14 @@ describe("excerpts of real lock files", () => {
     }
   });
 
+  test("pnpm aliases are marked as direct", () => {
+    const lock = (entry: string, pkg: string) =>
+      `lockfileVersion: '${pkg.startsWith("/") ? "6.0" : "9.0"}'\nimporters:\n  .:\n    devDependencies:\n      eslint:\n        specifier: ^8.0.0\n        version: 8.57.1\n      eslint-v9:\n        specifier: npm:eslint@^9.0.0\n        version: ${entry}\npackages:\n  ${pkg.startsWith("/") ? "/" : ""}eslint@8.57.1:\n    resolution: {integrity: sha512-AAAA}\n  ${pkg}:\n    resolution: {integrity: sha512-AAAA}\n`;
+    for (const content of [lock("eslint@9.0.0", "eslint@9.0.0"), lock("/eslint@9.0.0", "/eslint@9.0.0")]) {
+      expect(parseProject([{ name: "pnpm-lock.yaml", content }]).direct.sort()).toEqual(["pkg:npm/eslint@8.57.1", "pkg:npm/eslint@9.0.0"]);
+    }
+  });
+
   test("aliases without a version resolve to the real package", () => {
     expect(purls("yarn.lock", '"foo@npm:eslint":\n  version "9.0.0"\n\n"bar@npm:@babel/core":\n  version "7.0.0"\n')).toEqual([
       "pkg:npm/%40babel/core@7.0.0",
