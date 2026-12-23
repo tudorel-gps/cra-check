@@ -19,6 +19,3 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
-        env:
-          # Tests that need the samples are skipped outside the monorepo.
-          CRA_FIXTURES: ""

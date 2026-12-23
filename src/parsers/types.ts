@@ -35,6 +35,8 @@ export interface ParseResult {
   /** Root package info if the manifest declares it (package.json, Cargo, composer...). */
   root?: { name?: string; version?: string; supplier?: string; licenses?: string[] };
   warnings: string[];
+  /** Purl a package.json entry was locked to, for lock files that record it. */
+  findDirect?: (alias: string, range: string) => string | undefined;
 }
 
 export interface InputFile {

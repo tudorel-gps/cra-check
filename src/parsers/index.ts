@@ -1,5 +1,5 @@
 import type { Component, Ecosystem, InputFile, ParseResult } from "./types";
-import { directNamesFromPackageJson, parsePackageJson, parsePackageLock, parsePnpmLock, parseYarnLock } from "./npm";
+import { directDepsFromPackageJson, parsePackageJson, parsePackageLock, parsePnpmLock, parseYarnLock } from "./npm";
 import { parsePipfileLock, parsePoetryLock, parseRequirements } from "./python";
 import { parseCargoLock, parseComposerLock, parseGemfileLock, parseGoMod, parseGoSum, parsePomXml } from "./others";
 import { dedupeHashes } from "./util";
@@ -121,9 +121,21 @@ export function parseProject(files: InputFile[]): ParsedProject {
     if (!use) {
       // Use package.json only to mark direct deps in the lock file.
       if (def.kind === "package.json") {
-        const names = directNamesFromPackageJson(file.content);
+        const deps = directDepsFromPackageJson(file.content);
         for (const r of results) {
           if (r.res.ecosystem !== "npm" || r.def.manifestOnly || dirOf(r.file.name) !== d) continue;
+          // Exact entries first, so that two versions of one package are both found.
+          const names = new Set<string>();
+          for (const dep of deps) {
+            const purl = r.res.findDirect?.(dep.alias, dep.range);
+            const c = purl ? r.res.components.find((o) => o.purl === purl) : undefined;
+            if (!c) {
+              names.add(dep.name);
+              continue;
+            }
+            c.direct = true;
+            direct.add(c.purl);
+          }
           for (const c of r.res.components) if (names.has(c.name) && !c.direct) {
             // the top-level (hoisted) copy is the direct one; prefer first match
             if (!r.res.components.some((o) => o.name === c.name && o.direct)) {

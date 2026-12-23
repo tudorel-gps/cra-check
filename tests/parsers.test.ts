@@ -4,13 +4,11 @@ import path from "node:path";
 import { parseProject } from "../src/parsers";
 import { discoverManifests } from "../src/check";
 
-// Fixtures live in the monorepo root; point CRA_FIXTURES elsewhere if you run this standalone.
-const root = process.env.CRA_FIXTURES || path.join(__dirname, "../../../fixtures");
-const hasFixtures = fs.existsSync(root);
+const root = path.join(__dirname, "fixtures");
 const fx = (dir: string) =>
   fs.readdirSync(path.join(root, dir)).map((f) => ({ name: f, content: fs.readFileSync(path.join(root, dir, f), "utf8") }));
 
-describe.skipIf(!hasFixtures)("fixtures parse", () => {
+describe("fixtures parse", () => {
   test.each(fs.readdirSync(root))("%s", (dir) => {
     const p = parseProject(fx(dir));
     expect(p.components.length).toBeGreaterThan(0);
