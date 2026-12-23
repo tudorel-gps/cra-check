@@ -72,6 +72,8 @@ cra-check [path] [options]
 
 Exit codes: `0` success, `1` usage or scan error, `2` findings at or above `--fail-on`.
 
+Malicious-package advisories (`MAL-...`) count as critical. Other advisories without a severity, such as many Rust ones, are listed as `UNKNOWN` and do not trigger `--fail-on`.
+
 ## CI usage
 
 Use the companion GitHub Action:

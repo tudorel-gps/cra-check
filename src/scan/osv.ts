@@ -55,6 +55,8 @@ export function summarizeVuln(v: OsvVuln, c: Component): Finding {
     const map: Record<string, SeverityLevel> = { CRITICAL: "CRITICAL", HIGH: "HIGH", MODERATE: "MEDIUM", MEDIUM: "MEDIUM", LOW: "LOW" };
     severity = map[label] ?? "UNKNOWN";
   }
+  // Malicious-package advisories (MAL-...) carry no score, but nothing is worse than installing one.
+  if (severity === "UNKNOWN" && v.id.startsWith("MAL-")) severity = "CRITICAL";
   return {
     id: v.id,
     aliases: v.aliases ?? [],

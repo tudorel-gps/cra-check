@@ -4,7 +4,7 @@ import { isSpdxExpression, toSpdxId } from "./licenses";
 
 export const TOOL_NAME = "cra-check";
 /** Keep in sync with package.json (shown in --version and in the SBOM tool metadata). */
-export const TOOL_VERSION = "0.1.2";
+export const TOOL_VERSION = "0.1.3";
 export const SPEC_VERSION = "1.5";
 
 export interface SbomInput {
