@@ -4,22 +4,20 @@ Thanks for helping! `cra-check` is the free, MIT-licensed CLI of the CRA Ready p
 
 ## Development setup
 
-The CLI lives in `packages/cra-check` of the monorepo:
-
 ```bash
-git clone https://github.com/tudorel-gps/cra-ready.git
-cd cra-ready
-npm install
-npx tsc -p packages/cra-check/tsconfig.json   # build to packages/cra-check/dist
-node packages/cra-check/dist/bin.js . --offline
-npm test                                      # vitest, includes packages/cra-check/tests
+git clone https://github.com/tudorel-gps/cra-check.git
+cd cra-check
+npm ci
+npm run build                  # TypeScript to dist/
+node dist/bin.js . --offline
+npm test                       # vitest
 ```
 
 Node.js 20+ is required. No global tooling besides npm.
 
 ## What to contribute
 
-- **New parser or better edge cases** for an existing manifest format. Test with a real-world lock file in `fixtures/`.
+- **New parser or better edge cases** for an existing manifest format. Test with a real-world lock file in `tests/fixtures/`.
 - **Bug reports** with the file that failed and the exact command.
 - **Docs** - README clarity, examples.
 - **Performance** - parsing large lock files (5000+ components).
@@ -29,21 +27,20 @@ Please open an issue before a large change so we can agree on the approach.
 ## Code style
 
 - TypeScript, strict mode, no new runtime dependency without discussion (the package intentionally has only three small ones: `yaml`, `smol-toml`, `fast-xml-parser`).
-- Add a test for every parser change. Fixtures live in `/fixtures` at the repo root.
+- Add a test for every parser change. Fixtures live in `tests/fixtures`.
 - Keep the CLI output readable and free of hype.
 
 ## Tests
 
 ```bash
-npm test                              # everything
-npx vitest run packages/cra-check/tests  # just the CLI
+npm test
 ```
 
-Tests that call the real OSV.dev/GitHub APIs are opt-in: `LIVE=1 npx vitest run tests/live-qa.test.ts`.
+Tests that download real projects and call OSV.dev are opt-in: `CRA_LIVE=1 npm test`.
 
 ## Pull request checklist
 
-- [ ] `npm run lint && npm run typecheck && npm test` pass
+- [ ] `npm run build && npm test` pass
 - [ ] New behaviour is tested
 - [ ] README/docs updated if the CLI surface changed
 - [ ] No secrets, tokens or customer data in the diff

@@ -31,7 +31,7 @@ Not legal advice. Need the CRA documents? ${SITE_URL}
 `;
 
 const SEV_ORDER: SeverityLevel[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN", "NONE"];
-const FAIL_ON: Record<string, SeverityLevel> = { critical: "CRITICAL", high: "HIGH", medium: "MEDIUM", low: "LOW", none: "NONE" };
+const FAIL_ON: Record<string, SeverityLevel> = { critical: "CRITICAL", high: "HIGH", medium: "MEDIUM", low: "LOW" };
 
 export interface CliIO {
   out: (s: string) => void;
@@ -83,8 +83,8 @@ export function parseArgs(argv: string[]): Args {
       }
       case "--fail-on": {
         const v = argv[++i];
-        if (!v || !(v in FAIL_ON)) throw new Error("--fail-on needs one of: critical, high, medium, low, none.");
-        a.failOn = FAIL_ON[v];
+        if (!v || (v !== "none" && !(v in FAIL_ON))) throw new Error("--fail-on needs one of: critical, high, medium, low, none.");
+        a.failOn = FAIL_ON[v]; // undefined for "none": never fail
         break;
       }
       case "--exclude": {
@@ -207,6 +207,7 @@ export async function main(argv: string[], io: CliIO): Promise<number> {
     });
     io.out(args.json ? renderJson(report) : renderText(report, color));
     if (args.failOn) {
+      if (report.incomplete) io.err(`cra-check: warning: --fail-on was not fully checked. ${report.incomplete}\n`);
       const worst = report.severity;
       const threshold = SEV_ORDER.indexOf(args.failOn);
       const hit = SEV_ORDER.some((sev, idx) => idx <= threshold && worst[sev] > 0);

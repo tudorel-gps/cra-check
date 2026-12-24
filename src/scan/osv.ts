@@ -33,12 +33,33 @@ interface OsvVuln {
 
 export type FetchLike = typeof fetch;
 
+const RETRY_DELAYS_MS = [300, 900];
+const MAX_RESULT_PAGES = 10;
+
+/** Fetch with two retries on network errors and temporary statuses. Timeouts are not retried: they already waited long enough. */
+async function fetchWithRetry(fetchImpl: FetchLike, url: string, init: RequestInit, timeoutMs: number, retryUntil: number): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const last = () => attempt >= RETRY_DELAYS_MS.length || Date.now() >= retryUntil;
+    try {
+      const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      if (last() || (res.status < 500 && res.status !== 429)) return res;
+    } catch (e) {
+      if (last() || (e as Error).name === "TimeoutError") throw e;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+  }
+}
+
 function sameName(ecosystem: string, a?: string, b?: string) {
   if (!a || !b) return false;
   if (ecosystem === "pypi") return normalizePypiName(a) === normalizePypiName(b);
   if (ecosystem === "composer") return a.toLowerCase() === b.toLowerCase();
   return a === b;
 }
+
+const isMalware = (id: string) => id.startsWith("MAL-");
+/** Malware has no score; list it before every scored finding. */
+const sortScore = (f: Finding) => f.score ?? (isMalware(f.id) ? Infinity : 0);
 
 export function summarizeVuln(v: OsvVuln, c: Component): Finding {
   const osvEco = OSV_ECOSYSTEM[c.ecosystem];
@@ -55,6 +76,8 @@ export function summarizeVuln(v: OsvVuln, c: Component): Finding {
     const map: Record<string, SeverityLevel> = { CRITICAL: "CRITICAL", HIGH: "HIGH", MODERATE: "MEDIUM", MEDIUM: "MEDIUM", LOW: "LOW" };
     severity = map[label] ?? "UNKNOWN";
   }
+  // Malicious-package advisories (MAL-...) carry no score, but nothing is worse than installing one.
+  if (severity === "UNKNOWN" && isMalware(v.id)) severity = "CRITICAL";
   return {
     id: v.id,
     aliases: v.aliases ?? [],
@@ -86,48 +109,62 @@ export interface OsvResult {
   scanned: number;
   skipped: number;
   warnings: string[];
+  /** Set when some advisories were not read, so findings or severities may be missing. */
+  incomplete?: string;
 }
 
 /** Query OSV.dev for known vulnerabilities. Only package names/versions are sent. */
-export async function scanWithOsv(components: Component[], fetchImpl: FetchLike = fetch, timeoutMs = 30000): Promise<OsvResult> {
+export async function scanWithOsv(components: Component[], fetchImpl: FetchLike = fetch, timeoutMs = 30000, retryBudgetMs = 60000): Promise<OsvResult> {
   const warnings: string[] = [];
   const queryable = components.filter((c) => c.version && !c.unresolved);
   const skipped = components.length - queryable.length;
   if (skipped) warnings.push(`${skipped} component(s) without an exact version were not checked.`);
 
+  const retryUntil = Date.now() + retryBudgetMs;
+  const problems: string[] = [];
   const hits = new Map<string, Component[]>();
   for (let start = 0; start < queryable.length; start += 1000) {
     const chunk = queryable.slice(start, start + 1000);
-    const res = await fetchImpl(`${OSV}/querybatch`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ queries: chunk.map((c) => ({ package: { purl: c.purl } })) }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) throw new Error(`OSV error ${res.status}`);
-    const data = (await res.json()) as { results?: { vulns?: { id: string }[] }[] };
-    (data.results ?? []).forEach((r, idx) => {
-      for (const v of r.vulns ?? []) hits.set(v.id, [...(hits.get(v.id) ?? []), chunk[idx]]);
-    });
+    let pending: { c: Component; token?: string }[] = chunk.map((c) => ({ c }));
+    for (let page = 0; page < MAX_RESULT_PAGES && pending.length; page++) {
+      const body = JSON.stringify({ queries: pending.map(({ c, token }) => ({ package: { purl: c.purl }, ...(token ? { page_token: token } : {}) })) });
+      const res = await fetchWithRetry(fetchImpl, `${OSV}/querybatch`, { method: "POST", headers: { "Content-Type": "application/json" }, body }, timeoutMs, retryUntil);
+      if (!res.ok) throw new Error(`OSV error ${res.status}`);
+      const data = (await res.json()) as { results?: { vulns?: { id: string }[]; next_page_token?: string }[] };
+      const next: typeof pending = [];
+      (data.results ?? []).forEach((r, idx) => {
+        const { c } = pending[idx];
+        for (const v of r.vulns ?? []) hits.set(v.id, [...(hits.get(v.id) ?? []), c]);
+        if (r.next_page_token) next.push({ c, token: r.next_page_token });
+      });
+      pending = next;
+    }
+    if (pending.length) problems.push(`OSV.dev has more results for ${pending.length} component(s) than were read.`);
   }
 
-  let ids = [...hits.keys()];
+  // Malware first, so the limit below never drops it.
+  let ids = [...hits.keys()].sort((a, b) => Number(isMalware(b)) - Number(isMalware(a)));
   if (ids.length > MAX_DETAIL_FETCHES) {
-    warnings.push(`Showing details for the first ${MAX_DETAIL_FETCHES} of ${ids.length} advisories.`);
+    problems.push(`Showing details for the first ${MAX_DETAIL_FETCHES} of ${ids.length} advisories.`);
     ids = ids.slice(0, MAX_DETAIL_FETCHES);
   }
+  const failed = new Set<string>();
   const details = await mapLimit(ids, 8, async (id) => {
     try {
-      const res = await fetchImpl(`${OSV}/vulns/${encodeURIComponent(id)}`, { signal: AbortSignal.timeout(timeoutMs) });
-      return res.ok ? ((await res.json()) as OsvVuln) : ({ id } as OsvVuln);
+      const res = await fetchWithRetry(fetchImpl, `${OSV}/vulns/${encodeURIComponent(id)}`, {}, timeoutMs, retryUntil);
+      if (res.ok) return (await res.json()) as OsvVuln;
     } catch {
-      return { id } as OsvVuln;
+      // Counted below with the other failed ids.
     }
+    failed.add(id);
+    return { id } as OsvVuln;
   });
+  if (failed.size) problems.push(`${failed.size} advisory record(s) could not be loaded from OSV.dev, so their severity is unknown.`);
+  warnings.push(...problems);
   const findings: Finding[] = [];
   for (const v of details) for (const c of hits.get(v.id) ?? []) findings.push(summarizeVuln(v, c));
-  findings.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || (b.score ?? 0) - (a.score ?? 0) || a.id.localeCompare(b.id));
-  return { findings, scanned: queryable.length, skipped, warnings };
+  findings.sort((a, b) => SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity) || sortScore(b) - sortScore(a) || a.id.localeCompare(b.id));
+  return { findings, scanned: queryable.length, skipped, warnings, incomplete: problems.join(" ") || undefined };
 }
 
 export function severityCounts(findings: Pick<Finding, "severity">[]): Record<SeverityLevel, number> {

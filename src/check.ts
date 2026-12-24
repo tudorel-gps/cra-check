@@ -108,6 +108,8 @@ export interface CheckReport {
   sbom: CycloneDxDocument;
   sbomPath: string | null;
   warnings: string[];
+  /** Set when the vulnerability lookup failed or missed advisories (not when it was skipped with offline). */
+  incomplete?: string;
 }
 
 export async function runCheck(opts: CheckOptions): Promise<CheckReport> {
@@ -140,13 +142,16 @@ export async function runCheck(opts: CheckOptions): Promise<CheckReport> {
   }
 
   let vulnerabilities: OsvResult | null = null;
+  let incomplete: string | undefined;
   const warnings = [...parsed.warnings];
   if (!opts.offline) {
     try {
       vulnerabilities = await scanWithOsv(parsed.components, opts.fetchImpl ?? fetch);
       warnings.push(...vulnerabilities.warnings);
+      incomplete = vulnerabilities.incomplete;
     } catch (e) {
-      warnings.push(`Vulnerability lookup failed (${(e as Error).message}). Re-run when OSV.dev is reachable.`);
+      incomplete = `Vulnerability lookup failed (${(e as Error).message}). Re-run when OSV.dev is reachable.`;
+      warnings.push(incomplete);
     }
   }
 
@@ -163,6 +168,7 @@ export async function runCheck(opts: CheckOptions): Promise<CheckReport> {
     sbom,
     sbomPath,
     warnings,
+    incomplete,
   };
 }
 

@@ -1,6 +1,6 @@
 # cra-check
 
-Part of the [Tefitzco tools](https://github.com/tudorel-gps/tefitzco-hub). Web version: [CRA Ready](https://cra.tefitzco.com).
+Part of the [Tefitzco tools](https://tefitzco.com). Web version: [CRA Ready](https://cra.tefitzco.com).
 
 Free, open-source CLI to check your dependencies for the EU **Cyber Resilience Act** (Regulation (EU) 2024/2847):
 
@@ -71,6 +71,8 @@ cra-check [path] [options]
 ```
 
 Exit codes: `0` success, `1` usage or scan error, `2` findings at or above `--fail-on`.
+
+Malicious-package advisories (`MAL-...`) count as critical. Other advisories without a severity, such as many Rust ones, are listed as `UNKNOWN` and do not trigger `--fail-on`. If OSV.dev cannot be reached, `--fail-on` does not fail the run; a warning says the check is incomplete.
 
 ## CI usage
 

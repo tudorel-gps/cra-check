@@ -289,10 +289,10 @@ function stripPeers(v: string): string {
 function parsePnpmKey(key: string, lockVersion: number): { name: string; version: string } | null {
   let k = key.replace(/^\//, "");
   k = k.replace(/\(.*$/, "");
-  if (lockVersion < 6 && !k.includes("@", 1)) {
-    const idx = k.lastIndexOf("/");
-    if (idx <= 0) return null;
-    return { name: k.slice(0, idx), version: stripPeers(k.slice(idx + 1)) };
+  if (lockVersion < 6) {
+    // name/version, with peers after "_" that may contain "@": react-dom/18.2.0_react@18.2.0
+    const m = /^(@[^/]+\/[^/]+|[^/]+)\/([^/]+)$/.exec(k);
+    if (m) return { name: m[1], version: stripPeers(m[2]) };
   }
   const at = k.lastIndexOf("@");
   if (at <= 0) return null;
@@ -328,6 +328,12 @@ export function parsePnpmLock(file: string, content: string): ParseResult {
       }),
     );
   }
+  /** A dependency value is a version, or a full package key for aliases. */
+  const lookup = (name: string, v: string): Component | undefined => {
+    if (!v.startsWith("/") && (/^\d/.test(v) || !v.includes("@"))) return byNV.get(key(name, stripPeers(v)));
+    const pk = parsePnpmKey(v, lockVersion);
+    return pk ? byNV.get(key(pk.name, pk.version)) : undefined;
+  };
   const depSources = lockVersion >= 9 ? snapshots : packages;
   for (const [k, raw] of Object.entries(depSources)) {
     const parsed = parsePnpmKey(k, lockVersion);
@@ -337,14 +343,7 @@ export function parsePnpmLock(file: string, content: string): ParseResult {
     const p = obj(raw);
     const edges = new Set(c.dependsOn);
     for (const [dn, dv] of Object.entries({ ...obj(p.dependencies), ...obj(p.optionalDependencies) })) {
-      const v = String(dv);
-      let target: Component | undefined;
-      if (v.startsWith("/") || (v.includes("@") && !/^\d/.test(v))) {
-        const pk = parsePnpmKey(v, lockVersion);
-        target = pk ? byNV.get(key(pk.name, pk.version)) : undefined;
-      } else {
-        target = byNV.get(key(dn, stripPeers(v)));
-      }
+      const target = lookup(dn, String(dv));
       if (target) edges.add(target.purl);
     }
     c.dependsOn = [...edges];
@@ -359,7 +358,7 @@ export function parsePnpmLock(file: string, content: string): ParseResult {
       for (const [dn, dv] of Object.entries(obj(r[section]))) {
         const v = typeof dv === "string" ? dv : str(obj(dv).version) ?? "";
         if (v.startsWith("link:")) continue;
-        const c = byNV.get(key(dn, stripPeers(v)));
+        const c = lookup(dn, v);
         if (c) {
           c.direct = true;
           if (section === "devDependencies") c.scope = "optional";
