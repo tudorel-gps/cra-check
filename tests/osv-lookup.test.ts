@@ -49,6 +49,19 @@ describe("OSV lookup", () => {
     expect((await scanWithOsv(components, paged)).findings.map((f) => f.id)).toEqual(["GHSA-1", "GHSA-2"]);
   });
 
+  test("a result list that never ends is reported as incomplete", async () => {
+    const endless = (async (url: string | URL | Request) =>
+      json(String(url).endsWith("/querybatch") ? { results: [{ vulns: [{ id: "GHSA-1" }], next_page_token: "more" }] } : { id: "GHSA-1" })) as unknown as typeof fetch;
+    expect((await scanWithOsv(components, endless)).incomplete).toContain("more results");
+  });
+
+  test("retries stop when their time budget is used up", async () => {
+    let calls = 0;
+    const r = await scanWithOsv(components, osv(["GHSA-x"], () => (calls++, json({}, 503))), 30000, 0);
+    expect(calls).toBe(1);
+    expect(r.incomplete).toContain("1 advisory record");
+  });
+
   test("malware is listed first and survives the limit on advisories", async () => {
     const ids = [...Array.from({ length: 450 }, (_, i) => `GHSA-${i}`), "MAL-2025-1"];
     const r = await scanWithOsv(components, osv(ids, (id) => json(id.startsWith("MAL-") ? { id } : { id, severity: [{ type: "CVSS_V3", score: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H" }] })));

@@ -102,6 +102,13 @@ describe("excerpts of real lock files", () => {
     }
   });
 
+  test("pnpm v5 packages with peer dependencies keep their real name and version", () => {
+    const content = "lockfileVersion: 5.4\ndependencies:\n  react-dom: 18.2.0_react@18.2.0\n  '@scope/x': 1.0.0_@babel+core@7.0.0\n  old: 2.0.0_abc123\npackages:\n  /react-dom/18.2.0_react@18.2.0:\n    resolution: {integrity: sha512-AAAA}\n  /@scope/x/1.0.0_@babel+core@7.0.0:\n    resolution: {integrity: sha512-AAAA}\n  /old/2.0.0_abc123:\n    resolution: {integrity: sha512-AAAA}\n";
+    const expected = ["pkg:npm/%40scope/x@1.0.0", "pkg:npm/old@2.0.0", "pkg:npm/react-dom@18.2.0"];
+    expect(purls("pnpm-lock.yaml", content).sort()).toEqual(expected);
+    expect(parseProject([{ name: "pnpm-lock.yaml", content }]).direct.sort()).toEqual(expected);
+  });
+
   test("pnpm aliases are marked as direct", () => {
     const lock = (entry: string, pkg: string) =>
       `lockfileVersion: '${pkg.startsWith("/") ? "6.0" : "9.0"}'\nimporters:\n  .:\n    devDependencies:\n      eslint:\n        specifier: ^8.0.0\n        version: 8.57.1\n      eslint-v9:\n        specifier: npm:eslint@^9.0.0\n        version: ${entry}\npackages:\n  ${pkg.startsWith("/") ? "/" : ""}eslint@8.57.1:\n    resolution: {integrity: sha512-AAAA}\n  ${pkg}:\n    resolution: {integrity: sha512-AAAA}\n`;

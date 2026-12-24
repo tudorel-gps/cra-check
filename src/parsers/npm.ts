@@ -289,10 +289,10 @@ function stripPeers(v: string): string {
 function parsePnpmKey(key: string, lockVersion: number): { name: string; version: string } | null {
   let k = key.replace(/^\//, "");
   k = k.replace(/\(.*$/, "");
-  if (lockVersion < 6 && !k.includes("@", 1)) {
-    const idx = k.lastIndexOf("/");
-    if (idx <= 0) return null;
-    return { name: k.slice(0, idx), version: stripPeers(k.slice(idx + 1)) };
+  if (lockVersion < 6) {
+    // name/version, with peers after "_" that may contain "@": react-dom/18.2.0_react@18.2.0
+    const m = /^(@[^/]+\/[^/]+|[^/]+)\/([^/]+)$/.exec(k);
+    if (m) return { name: m[1], version: stripPeers(m[2]) };
   }
   const at = k.lastIndexOf("@");
   if (at <= 0) return null;
